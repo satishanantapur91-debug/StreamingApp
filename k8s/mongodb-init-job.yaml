@@ -1,0 +1,51 @@
+# Kubernetes Job for MongoDB initialization
+# This job runs once to set up databases and indexes
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongodb-init
+  namespace: streaming-app
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      serviceAccountName: default
+      containers:
+      - name: mongodb-init
+        image: mongo:6.0
+        command:
+        - /bin/bash
+        - -c
+        - |
+          sleep 30  # Wait for MongoDB to be ready
+          mongo mongodb://mongoroot:$(MONGO_PASSWORD)@mongodb:27017/admin --eval "
+          // Create streamingapp database
+          db = db.getSiblingDB('streamingapp');
+          
+          // Create users collection with indexes
+          db.users.createIndex({ email: 1 }, { unique: true });
+          db.users.createIndex({ createdAt: 1 });
+          
+          // Create videos collection with indexes
+          db.videos.createIndex({ title: 1 });
+          db.videos.createIndex({ createdAt: -1 });
+          db.videos.createIndex({ uploader: 1 });
+          
+          // Create messages collection with indexes
+          db.messages.createIndex({ roomId: 1, createdAt: -1 });
+          db.messages.createIndex({ userId: 1 });
+          
+          // Create streaming sessions collection
+          db.streamingSessions.createIndex({ userId: 1, createdAt: -1 });
+          db.streamingSessions.createIndex({ status: 1 });
+          
+          print('Database initialization completed');
+          "
+        env:
+        - name: MONGO_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mongodb-secret
+              key: root-password
+      restartPolicy: Never
+

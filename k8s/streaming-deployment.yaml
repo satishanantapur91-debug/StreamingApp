@@ -1,0 +1,153 @@
+# Streaming Service Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streaming-deployment
+  namespace: streaming-app
+  labels:
+    app: streaming-service
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: streaming-service
+  template:
+    metadata:
+      labels:
+        app: streaming-service
+    spec:
+      serviceAccountName: streaming-service-account
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+      - name: streaming-service
+        image: YOUR_ECR_REGISTRY/streamingservice:latest  # Replace with your ECR registry
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3002
+          name: http
+          protocol: TCP
+        env:
+        - name: PORT
+          value: "3002"
+        - name: NODE_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: streaming-app-config
+              key: NODE_ENV
+        - name: MONGO_URI
+          valueFrom:
+            secretKeyRef:
+              name: streaming-app-secrets
+              key: MONGO_URI
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: streaming-app-secrets
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: streaming-app-secrets
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_REGION
+          valueFrom:
+            configMapKeyRef:
+              name: streaming-app-config
+              key: AWS_REGION
+        - name: AWS_S3_BUCKET
+          valueFrom:
+            configMapKeyRef:
+              name: streaming-app-config
+              key: AWS_S3_BUCKET
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3002
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3002
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 2
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+
+---
+# Streaming Service Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: streaming-service
+  namespace: streaming-app
+  labels:
+    app: streaming-service
+spec:
+  type: ClusterIP
+  selector:
+    app: streaming-service
+  ports:
+  - port: 3002
+    targetPort: 3002
+    protocol: TCP
+    name: http
+
+---
+# Streaming Service ServiceAccount
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: streaming-service-account
+  namespace: streaming-app
+
+---
+# Streaming Service Role
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: streaming-service-role
+  namespace: streaming-app
+rules:
+- apiGroups: [""]
+  resources: ["configmaps", "secrets"]
+  verbs: ["get", "list"]
+
+---
+# Streaming Service RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: streaming-service-rolebinding
+  namespace: streaming-app
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: streaming-service-role
+subjects:
+- kind: ServiceAccount
+  name: streaming-service-account
+  namespace: streaming-app
+

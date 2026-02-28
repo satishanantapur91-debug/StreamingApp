@@ -1,0 +1,156 @@
+# Admin Service Deployment
+
+  namespace: streaming-app
+  name: admin-service-account
+- kind: ServiceAccount
+subjects:
+  name: admin-service-role
+  kind: Role
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  namespace: streaming-app
+  name: admin-service-rolebinding
+metadata:
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+# Admin Service RoleBinding
+---
+
+  verbs: ["get", "list"]
+  resources: ["configmaps", "secrets"]
+- apiGroups: [""]
+rules:
+  namespace: streaming-app
+  name: admin-service-role
+metadata:
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+# Admin Service Role
+---
+
+  namespace: streaming-app
+  name: admin-service-account
+metadata:
+kind: ServiceAccount
+apiVersion: v1
+# Admin Service ServiceAccount
+---
+
+    name: http
+    protocol: TCP
+    targetPort: 3003
+  - port: 3003
+  ports:
+    app: admin-service
+  selector:
+  type: ClusterIP
+spec:
+    app: admin-service
+  labels:
+  namespace: streaming-app
+  name: admin-service
+metadata:
+kind: Service
+apiVersion: v1
+# Admin Service Service
+---
+
+            - ALL
+            drop:
+          capabilities:
+          readOnlyRootFilesystem: false
+          allowPrivilegeEscalation: false
+        securityContext:
+            cpu: "500m"
+            memory: "512Mi"
+          limits:
+            cpu: "250m"
+            memory: "256Mi"
+          requests:
+        resources:
+          failureThreshold: 2
+          timeoutSeconds: 3
+          periodSeconds: 5
+          initialDelaySeconds: 10
+            port: 3003
+          tcpSocket:
+        readinessProbe:
+          failureThreshold: 3
+          timeoutSeconds: 5
+          periodSeconds: 10
+          initialDelaySeconds: 30
+            port: 3003
+          tcpSocket:
+        livenessProbe:
+              key: AWS_S3_BUCKET
+              name: streaming-app-config
+            configMapKeyRef:
+          valueFrom:
+        - name: AWS_S3_BUCKET
+              key: AWS_REGION
+              name: streaming-app-config
+            configMapKeyRef:
+          valueFrom:
+        - name: AWS_REGION
+              key: AWS_SECRET_ACCESS_KEY
+              name: streaming-app-secrets
+            secretKeyRef:
+          valueFrom:
+        - name: AWS_SECRET_ACCESS_KEY
+              key: AWS_ACCESS_KEY_ID
+              name: streaming-app-secrets
+            secretKeyRef:
+          valueFrom:
+        - name: AWS_ACCESS_KEY_ID
+              key: JWT_SECRET
+              name: streaming-app-secrets
+            secretKeyRef:
+          valueFrom:
+        - name: JWT_SECRET
+              key: MONGO_URI
+              name: streaming-app-secrets
+            secretKeyRef:
+          valueFrom:
+        - name: MONGO_URI
+              key: NODE_ENV
+              name: streaming-app-config
+            configMapKeyRef:
+          valueFrom:
+        - name: NODE_ENV
+          value: "3003"
+        - name: PORT
+        env:
+          protocol: TCP
+          name: http
+        - containerPort: 3003
+        ports:
+        imagePullPolicy: Always
+        image: YOUR_ECR_REGISTRY/adminservice:latest  # Replace with your ECR registry
+      - name: admin-service
+      containers:
+        runAsUser: 1000
+        runAsNonRoot: true
+      securityContext:
+      serviceAccountName: admin-service-account
+    spec:
+        app: admin-service
+      labels:
+    metadata:
+  template:
+      app: admin-service
+    matchLabels:
+  selector:
+      maxUnavailable: 0
+      maxSurge: 1
+    rollingUpdate:
+    type: RollingUpdate
+  strategy:
+  replicas: 2
+spec:
+    app: admin-service
+  labels:
+  namespace: streaming-app
+  name: admin-deployment
+metadata:
+kind: Deployment
+apiVersion: apps/v1

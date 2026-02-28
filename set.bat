@@ -1,0 +1,4 @@
+set AWS_REGION=us-east-1
+set AWS_ACCOUNT_ID=AIDA6GBMCU7ZKH5IM76Y4
+set EKS_CLUSTER_NAME=streaming-app-cluster
+set ECR_REGISTRY=AIDA6GBMCU7ZKH5IM76Y4.dkr.ecr.us-east-1.amazonaws.com

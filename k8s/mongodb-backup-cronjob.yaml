@@ -1,0 +1,61 @@
+#!/bin/bash
+# Database Backup CronJob
+# This creates a scheduled backup of MongoDB data
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mongodb-backup
+  namespace: streaming-app
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: default
+          containers:
+          - name: mongodb-backup
+            image: mongo:6.0
+            command:
+            - /bin/bash
+            - -c
+            - |
+              BACKUP_DIR="/backup/mongodb-$(date +%Y%m%d-%H%M%S)"
+              mkdir -p $BACKUP_DIR
+              mongodump \
+                --uri="mongodb://mongoroot:$(MONGO_PASSWORD)@mongodb:27017" \
+                --out=$BACKUP_DIR
+              echo "Backup completed at $BACKUP_DIR"
+              # Cleanup old backups (keep last 7 days)
+              find /backup -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} \;
+            env:
+            - name: MONGO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-secret
+                  key: root-password
+            volumeMounts:
+            - name: backup-storage
+              mountPath: /backup
+          restartPolicy: OnFailure
+          volumes:
+          - name: backup-storage
+            persistentVolumeClaim:
+              claimName: backup-pvc
+
+---
+# Persistent Volume Claim for backups
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-pvc
+  namespace: streaming-app
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ebs-sc
+  resources:
+    requests:
+      storage: 50Gi
+
